@@ -33,6 +33,8 @@ A robust and secure Bash script for automating SSH `authorized_keys` synchroniza
 - **Bash 4.0+** - Required for associative arrays support
 - **curl** - For HTTP operations and API communication
 - **getent** - User information retrieval (standard on most Linux distributions)
+- **ssh-keygen** - Validates downloaded authorized keys
+- **matchpathcon and chcon** - Required when SELinux is enabled
 - **GitHub Token** - Only required for accessing private repositories
 
 > [!TIP]
@@ -656,7 +658,11 @@ The script automatically implements security best practices:
 - **Authorized Keys**: `600` permissions (owner read/write only)  
 - **Proper Ownership**: All files owned by the target user
 - **Atomic Operations**: Temporary files with secure cleanup
-- **Input Validation**: Validates all user inputs and file paths
+- **Key Validation**: Rejects empty or malformed downloads without replacing existing keys
+- **SELinux**: Labels staged keys for the destination path before replacement
+
+Empty downloads do not revoke access: remove keys through another trusted method
+when intentionally removing every key for a user.
 
 ### Audit and Compliance
 

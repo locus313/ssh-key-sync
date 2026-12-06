@@ -144,6 +144,7 @@ run_test "Self-update functions present"      test_self_update_functions_present
 run_test "Self-update round trip succeeds"    test_self_update_round_trip
 run_test "Error handling config syntax"       test_error_config_syntax_valid
 run_test "Log functions present"              test_log_functions_present
+run_test "Safe key replacement"               python3 .github/scripts/safety-tests.py
 
 echo "========================================"
 echo "Tests run: $TESTS_RUN, failed: $TESTS_FAILED"
