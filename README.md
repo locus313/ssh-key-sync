@@ -18,7 +18,8 @@ A robust and secure Bash script for automating SSH `authorized_keys` synchroniza
 
 - **Multi-Source Support** - Fetch SSH keys from public URLs, private GitHub repositories, or GitHub user profiles
 - **Enterprise-Grade Reliability** - Built-in retry mechanism with configurable delays for network resilience  
-- **Atomic Operations** - Safe file updates with comparison checks to prevent unnecessary changes
+- **Atomic Operations** - Safe file updates with comparison checks to prevent unnecessary changes. Atomic replacement requires the staging file and `.ssh` directory to share a filesystem; if not, synchronization fails without changing existing keys.
+  Set `TMPDIR` to a trusted location on the target filesystem when needed.
 - **Comprehensive Audit Trail** - Detailed timestamped logs for monitoring, debugging, and compliance
 - **Self-Maintenance** - Automatic updates to the latest version from GitHub repository
 - **Configuration-as-Code** - External configuration file for version control and team collaboration

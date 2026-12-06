@@ -7,7 +7,7 @@ set -euo pipefail
 # Repository: https://github.com/locus313/ssh-key-sync
 
 # shellcheck disable=SC2034  # planned to be used in a future release
-readonly SCRIPT_VERSION="0.1.11"
+readonly SCRIPT_VERSION="0.1.12"
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 
@@ -495,10 +495,11 @@ update_authorized_keys() {
   local auth_keys_file="$3"
   local user_gid
   local ssh_dir staging_file
+  local staging_device target_device
 
   ssh_dir="$(dirname "$auth_keys_file")"
 
-  if ! validate_ssh_directory "$username" "$ssh_dir"; then
+  if ! create_ssh_directory "$username" "$ssh_dir"; then
     return 1
   fi
 
@@ -555,6 +556,18 @@ update_authorized_keys() {
       rm -f "$staging_file"
       return 1
     fi
+  fi
+
+  if ! staging_device=$(stat -c '%d' "$staging_file") ||
+     ! target_device=$(stat -c '%d' "$ssh_dir"); then
+    log_error "Failed to verify filesystem for staged authorized_keys for user '$username'"
+    rm -f "$staging_file"
+    return 1
+  fi
+  if [[ "$staging_device" != "$target_device" ]]; then
+    log_error "Cannot atomically replace authorized_keys for user '$username' across filesystems"
+    rm -f "$staging_file"
+    return 1
   fi
 
   # Re-check immediately before replace (TOCTOU)
@@ -652,12 +665,7 @@ process_user_keys() {
   # Set up paths
   local ssh_dir="$user_home/.ssh"
   local auth_keys_file="$ssh_dir/authorized_keys"
-  
-  # Create SSH directory if needed
-  if ! create_ssh_directory "$username" "$ssh_dir"; then
-    return 1
-  fi
-  
+
   # Fetch key file
   log_info "Fetching key file for $username from $target (method: $method)"
   if ! fetch_key_file "$method" "$target" "$temp_file"; then
