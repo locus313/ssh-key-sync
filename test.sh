@@ -98,7 +98,7 @@ test_required_functions() {
 
 # Test: Script handles --help flag
 test_help_flag() {
-  "$MAIN_SCRIPT" --help 2>&1 | grep -q "Usage:"
+  "$MAIN_SCRIPT" --help 2>&1 | grep "Usage:" >/dev/null
 }
 
 # Test: Script handles invalid arguments gracefully

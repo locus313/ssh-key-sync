@@ -222,7 +222,7 @@ download_latest_script() {
   fi
 
   # Basic validation - check if it's a bash script
-  if ! head -1 "$temp_script" | grep -q "^#!/bin/bash"; then
+  if ! head -1 "$temp_script" | grep "^#!/bin/bash" >/dev/null; then
     log_error "Downloaded file does not appear to be a bash script"
     return 1
   fi
