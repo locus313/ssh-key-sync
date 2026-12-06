@@ -7,7 +7,7 @@ set -euo pipefail
 # Repository: https://github.com/locus313/ssh-key-sync
 
 # shellcheck disable=SC2034  # planned to be used in a future release
-readonly SCRIPT_VERSION="0.1.10"
+readonly SCRIPT_VERSION="0.1.11"
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 
@@ -547,6 +547,16 @@ update_authorized_keys() {
     return 1
   fi
 
+  if [[ -e /sys/fs/selinux/enforce ]] || { command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; }; then
+    local selinux_context
+    if ! selinux_context=$(matchpathcon -n "$auth_keys_file") ||
+       ! chcon "$selinux_context" "$staging_file"; then
+      log_error "Failed to label staged authorized_keys for user '$username'"
+      rm -f "$staging_file"
+      return 1
+    fi
+  fi
+
   # Re-check immediately before replace (TOCTOU)
   if ! validate_ssh_directory "$username" "$ssh_dir"; then
     rm -f "$staging_file"
@@ -654,7 +664,21 @@ process_user_keys() {
     log_error "Failed to fetch key file for user '$username' from $target after multiple attempts"
     return 1
   fi
-  
+
+  local line key_count=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+    if ! printf '%s\n' "$line" | ssh-keygen -lf /dev/stdin >/dev/null 2>&1; then
+      log_error "Invalid downloaded key for user '$username'; leaving existing keys unchanged"
+      return 1
+    fi
+    key_count=$((key_count + 1))
+  done < "$temp_file"
+  if [[ "$key_count" -eq 0 ]]; then
+    log_error "No keys downloaded for user '$username'; leaving existing keys unchanged"
+    return 1
+  fi
+
   # Update authorized_keys file
   if ! update_authorized_keys "$username" "$temp_file" "$auth_keys_file"; then
     return 1

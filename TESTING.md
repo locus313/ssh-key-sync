@@ -31,6 +31,8 @@ workflow YAML changes required.
 - **Integration Tests**: Real user creation and SSH key synchronization
 - **Mock Tests**: Network endpoint validation without external dependencies
 - **Error Condition Tests**: Invalid configurations and edge cases
+- **Key Safety Tests**: `.github/scripts/safety-tests.py` checks invalid downloads
+  and SELinux labeling with isolated mock accounts.
 
 ### Lint Workflow (`.github/workflows/lint.yml`)
 Static code analysis:
@@ -61,6 +63,8 @@ This script performs:
 
 ### Manual Testing
 For development and debugging:
+
+Run the isolated key safety tests with `python3 .github/scripts/safety-tests.py`.
 
 1. **Syntax Check**:
    ```bash
