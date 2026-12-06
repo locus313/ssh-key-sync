@@ -20,19 +20,19 @@ The primary CI workflow that orchestrates all testing:
 - Provides final pass/fail status
 
 ### Test Workflow (`.github/workflows/test.yml`)
-Comprehensive functional testing. The workflow only provisions CI fixtures
-(packages, temporary Linux users); all assertions live in
-`.github/scripts/functional-tests.sh` (unit-ish, run-as-real-script tests)
-and `.github/scripts/integration-tests.sh` (full sync + permission +
-symlink-attack tests, `pull_request` only). Add a new test case by writing
-a `test_*` function and a `run_test` line in the relevant script — no
-workflow YAML changes required.
+The workflow runs `test.sh` and `.github/scripts/functional-tests.sh`, which
+invokes `.github/scripts/safety-tests.py`. It also provisions CI fixtures
+(packages and temporary Linux users) for functional and PR-only integration
+tests in `.github/scripts/integration-tests.sh`. Add tests to the runner that
+matches their scope; workflow YAML changes are needed only for new fixtures or
+commands.
+
 - **Functional Tests**: Configuration validation, error handling, function presence
 - **Integration Tests**: Real user creation and SSH key synchronization
 - **Mock Tests**: Network endpoint validation without external dependencies
 - **Error Condition Tests**: Invalid configurations and edge cases
-- **Key Safety Tests**: `.github/scripts/safety-tests.py` checks invalid downloads
-  and SELinux labeling with isolated mock accounts.
+- **Key Safety Tests**: `.github/scripts/safety-tests.py` validates safe key-file
+  replacement using temporary paths.
 
 ### Lint Workflow (`.github/workflows/lint.yml`)
 Static code analysis:
@@ -144,8 +144,11 @@ Tests use real but safe endpoints:
 
 ### Full Test Suite
 ```bash
-# Run unit tests
+# Run local checks
 ./test.sh
+
+# Run focused key safety tests
+python3 .github/scripts/safety-tests.py
 
 # Run linting (if shellcheck is available)
 shellcheck sync-ssh-keys.sh
@@ -165,10 +168,11 @@ sudo apt-get install shellcheck  # Ubuntu/Debian
 # or
 brew install shellcheck          # macOS
 
-# Run the same checks as CI
-bash -n sync-ssh-keys.sh         # Syntax check
-shellcheck sync-ssh-keys.sh      # Linting
-./test.sh                        # Unit tests
+# Run the same local checks as CI
+bash -n sync-ssh-keys.sh
+shellcheck -S warning sync-ssh-keys.sh
+./test.sh
+python3 .github/scripts/safety-tests.py
 ```
 
 ## Debugging Test Failures
@@ -195,8 +199,8 @@ shellcheck sync-ssh-keys.sh      # Linting
 
 When adding new features or fixing bugs:
 
-1. **Add a test case** as a `test_*` function in `.github/scripts/functional-tests.sh` or `integration-tests.sh` (whichever fits), plus a `run_test` line — no `test.yml` edits needed unless the test requires a new fixture (e.g. a new test user)
-2. **Update the local test script** (`test.sh`) if needed
+1. **Add focused safety behavior** to `safety-tests.py`; add other functional or real-user cases to `functional-tests.sh` or `integration-tests.sh`.
+2. **Update the local test script** (`test.sh`) if needed; CI runs it directly.
 3. **Test edge cases** and error conditions
 4. **Ensure backward compatibility**
 5. **Document test scenarios** in pull requests

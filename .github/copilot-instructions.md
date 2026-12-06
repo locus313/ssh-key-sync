@@ -9,14 +9,14 @@ This document provides comprehensive guidance for AI coding agents and contribut
 ## Key Architecture Components
 
 ### Core Script Structure (`sync-ssh-keys.sh`)
-The main script follows a modular architecture with distinct functional layers:
+The main script is organized by function names; use these as stable navigation anchors rather than line ranges:
 
-- **Utility Functions** (lines 25-52): Timestamped logging functions (`log_message`, `log_error`, `log_warning`, `log_info`)
-- **Configuration Management** (lines 53-77): Configuration loading and validation with error handling
-- **Fetch Methods** (lines 78-202): Method validation, three fetch strategies, and unified retry logic (`validate_method`, `fetch_raw_key`, `fetch_api_key`, `fetch_ghuser_key`, `fetch_key_file`)
-- **Self-Update System** (lines 203-329): Download, checksum-verify (against the sha256 digest GitHub's Releases API reports for the asset), and replace script functionality
-- **User Management** (lines 330-665): User validation, GID resolution, SSH directory creation, file permission management (`validate_user`, `get_user_home`, `get_user_gid`, `create_ssh_directory`, `update_authorized_keys`, `files_are_identical`, `process_user_keys`)
-- **Main Execution** (lines 666-788): Command-line parsing, configuration sourcing, and orchestration
+- **Utilities**: `log_message`, `log_error`, `log_warning`, `log_info`
+- **Configuration**: configuration loading and validation
+- **Fetching**: `validate_method`, `fetch_raw_key`, `fetch_api_key`, `fetch_ghuser_key`, `fetch_key_file`
+- **Self-update**: release lookup, checksum verification, and script replacement
+- **User and SSH file management**: `validate_user`, `get_user_home`, `get_user_gid`, `create_ssh_directory`, `update_authorized_keys`, `files_are_identical`, `process_user_keys`
+- **Execution**: `parse_arguments` and `main`
 
 ### Configuration Architecture (`users.conf`)
 Configuration uses Bash associative arrays for user-to-source mapping:
@@ -52,7 +52,7 @@ sudo ./sync-ssh-keys.sh
 ### CI/CD Pipeline Structure
 The project uses a sophisticated multi-workflow CI system:
 - **`ci.yml`**: Orchestrates all checks (lint, test, version validation)
-- **`test.yml`**: Provisions real test users, then delegates all assertions to `.github/scripts/functional-tests.sh` and `.github/scripts/integration-tests.sh`
+- **`test.yml`**: Runs `test.sh` and functional assertions; functional tests invoke `.github/scripts/safety-tests.py`. It provisions temporary users for the PR-only `.github/scripts/integration-tests.sh`.
 - **`lint.yml`**: ShellCheck static analysis
 - **`check-version.yml`**: Ensures version bumps in PRs
 
@@ -141,7 +141,7 @@ When you change one part of this repo, check the related parts below — CI will
 | Adding a new fetch method | `validate_method()` case statement, `fetch_key_file()` dispatch case, new `fetch_<method>_key()` function, README methods table, `.github/scripts/functional-tests.sh` fixture — all four are required, see AGENTS.md "Adding a New Fetch Method" |
 | Function names referenced by tests (`log_message`, `fetch_key_file`, `validate_method`, `load_configuration`, etc.) | `.github/scripts/functional-tests.sh`'s `grep -q "^function_name()"` assertions and `test.sh` — both check for exact function signatures |
 | `users.conf` format | README.md "Configuration Format" and "Example Configuration" sections; the fixtures generated inline in `.github/scripts/functional-tests.sh` and `.github/scripts/integration-tests.sh` |
-| Any reusable workflow (`lint.yml`, `test.yml`, `check-version.yml`) | Confirm `ci.yml` still calls it via `workflow_call` and lists it in the `needs:` array of `ci-success`; update the matching section in `TESTING.md`. Note: `test.yml` itself only provisions fixtures (packages, test users) — new test *cases* go in `.github/scripts/*.sh`, not the workflow |
+| Any reusable workflow (`lint.yml`, `test.yml`, `check-version.yml`) | Confirm `ci.yml` still calls it via `workflow_call` and lists it in the `needs:` array of `ci-success`; update the matching section in `TESTING.md`. Keep assertions in `test.sh` or `.github/scripts/`; update workflow steps only when a test needs new fixtures or execution. |
 | Self-update logic (`download_latest_script`, `get_latest_release_url`, `self_update`) | `TESTING.md` self-update test description; verify `GITHUB_REPO` constant still matches this repo |
 | File permission or ownership logic | Security Considerations section of README.md and the "File System Security" checklist there |
 
