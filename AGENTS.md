@@ -12,7 +12,7 @@ Guidance for AI coding agents working in `ssh-key-sync`. See also [.github/copil
 sync-ssh-keys.sh   # The entire application: logging, config loading, fetch methods, self-update, user/SSH management, main
 users.conf          # Externalized configuration (declare -A USER_KEYS=(["user"]="method:target"))
 test.sh             # Local test suite (syntax check, function presence, shellcheck if available)
-.github/scripts/     # functional-tests.sh, integration-tests.sh — CI test assertions (workflow only provisions fixtures)
+.github/scripts/     # functional-tests.sh, integration-tests.sh, safety-tests.py — CI assertions
 TESTING.md          # Testing guide describing CI workflows and local test procedures
 README.md           # User-facing docs: install, configuration, usage, automation, troubleshooting, security, FAQ
 .github/workflows/  # ci.yml (orchestrator), lint.yml, test.yml, check-version.yml, release.yml
@@ -45,10 +45,11 @@ Run before every commit:
 ```bash
 bash -n sync-ssh-keys.sh   # syntax check
 ./test.sh                  # local test suite
+python3 .github/scripts/safety-tests.py  # isolated replacement safety tests
 shellcheck sync-ssh-keys.sh  # if installed
 ```
 
-CI mirrors this in `.github/workflows/lint.yml` (ShellCheck) and `.github/workflows/test.yml` (unit + integration tests using real, temporary Linux users). Integration tests only run on `pull_request` events. Unit tests deliberately avoid executing the main script flow to prevent side effects — they check for function presence via `grep` and validate config parsing in isolation. `test.yml` only provisions CI fixtures (packages, test users); the actual test assertions live in `.github/scripts/functional-tests.sh` and `.github/scripts/integration-tests.sh` — add new test cases there as `test_*` functions, no workflow YAML changes needed.
+CI runs `./test.sh`, `.github/scripts/functional-tests.sh`, and ShellCheck; the functional tests invoke `safety-tests.py`. Integration tests using temporary Linux users run only on `pull_request` events. `test.sh` checks syntax, function presence, CLI behavior, and configuration loading; the safety tests run a copied script against temporary paths; integration tests exercise real user and filesystem behavior. Add focused safety cases to `safety-tests.py`, functional cases to `functional-tests.sh`, and real-user cases to `integration-tests.sh`.
 
 ## Key Patterns and Conventions
 
@@ -75,7 +76,7 @@ The three existing methods (`raw`, `api`, `ghuser`) show the full registration c
 
 - Forgetting to bump `SCRIPT_VERSION` when changing `sync-ssh-keys.sh` — CI will reject the PR.
 - Adding a fetch method without updating all four places in the chain above.
-- Testing against the live `sync-ssh-keys.sh` main flow instead of function-level checks — the CI `test` job intentionally avoids running the script directly for unit tests to prevent unintended filesystem/user side effects; only the `integration-test` job (PRs only) runs it for real, against disposable test users.
+- Running the live script against real accounts during local tests — use `safety-tests.py` for isolated filesystem behavior and the CI integration job for disposable system users.
 - Editing `users.conf` in place during local testing without restoring it — `.github/scripts/functional-tests.sh`/`integration-tests.sh` do `git checkout users.conf` in cleanup; do the same locally.
 
 ## Documentation Status

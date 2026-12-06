@@ -1,8 +1,6 @@
 name: Test SSH Key Sync
-# This workflow performs comprehensive testing of the SSH key sync script.
-# The workflow itself only provisions CI fixtures (packages, test users); all
-# test assertions live in .github/scripts/*.sh. Add new test cases there —
-# no workflow changes are needed unless a test requires a new fixture.
+# Fast checks run through test.sh; functional-tests.sh also invokes
+# safety-tests.py. Integration tests use disposable users on pull requests.
 
 on:
   workflow_call:
@@ -25,7 +23,10 @@ jobs:
           sudo apt-get install -y diffutils
 
       - name: Make scripts executable
-        run: chmod +x sync-ssh-keys.sh .github/scripts/functional-tests.sh
+        run: chmod +x sync-ssh-keys.sh test.sh .github/scripts/functional-tests.sh
+
+      - name: Run local test suite
+        run: ./test.sh
 
       - name: Create test users
         run: |
