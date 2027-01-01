@@ -29,7 +29,8 @@ commands.
 
 - **Functional Tests**: Configuration validation, error handling, function presence
 - **Integration Tests**: Real user creation and SSH key synchronization
-- **Mock Tests**: Network endpoint validation without external dependencies
+- **Mock Tests**: Key replacement safety tests use temporary files; the separate GitHub user-key reachability smoke test still uses the network.
+- **Self-update round trip**: Uses fixture release metadata and an asset to verify API parsing, digest validation, replacement, and rejection of mismatched digests without external API calls.
 - **Error Condition Tests**: Invalid configurations and edge cases
 - **Key Safety Tests**: `.github/scripts/safety-tests.py` validates safe key-file
   replacement using temporary paths.
