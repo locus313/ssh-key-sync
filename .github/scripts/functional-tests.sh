@@ -31,9 +31,9 @@ run_test() {
 test_missing_config_rejected() {
   mv users.conf users.conf.backup
   local out
-  out=$(sudo "$MAIN_SCRIPT" 2>&1)
+  out=$(sudo "$MAIN_SCRIPT" 2>&1) || true
   mv users.conf.backup users.conf
-  echo "$out" | grep -q "Failed to load configuration file 'users.conf'"
+  [[ "$out" == *"Failed to load configuration file 'users.conf'"* ]]
 }
 
 test_config_loading() {
@@ -55,7 +55,9 @@ declare -A USER_KEYS=(
   ["testuser1"]="invalid:test"
 )
 EOF
-  sudo "$MAIN_SCRIPT" 2>&1 | grep -q "Unsupported method 'invalid'"
+  local out
+  out=$(sudo "$MAIN_SCRIPT" 2>&1) || true
+  [[ "$out" == *"Unsupported method 'invalid'"* ]]
 }
 
 test_required_functions_present() {
@@ -70,7 +72,9 @@ test_empty_user_array() {
 #!/bin/bash
 declare -A USER_KEYS=()
 EOF
-  "$MAIN_SCRIPT" 2>&1 | grep -q "No users defined in USER_KEYS array"
+  local out
+  out=$("$MAIN_SCRIPT" 2>&1) || true
+  [[ "$out" == *"No users defined in USER_KEYS array"* ]]
 }
 
 test_ghuser_endpoint_reachable() {
