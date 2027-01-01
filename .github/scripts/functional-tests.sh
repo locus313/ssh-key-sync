@@ -89,25 +89,103 @@ test_self_update_functions_present() {
     grep -q "download_latest_script" "$MAIN_SCRIPT"
 }
 
-# Full self-update round trip (download + digest verification + replace) against
-# the real latest GitHub release, run on a scratch copy so it can't clobber the
-# checkout other tests depend on.
-test_self_update_round_trip() {
-  local scratch
-  scratch=$(mktemp -d)
-  cp "$MAIN_SCRIPT" "$scratch/sync-ssh-keys.sh"
-  chmod +x "$scratch/sync-ssh-keys.sh"
+# Full self-update round trip with a deterministic mock release, so CI does not
+# depend on GitHub's anonymous API rate limit or a moving live release.
+test_self_update_round_trip() (
+  set -uo pipefail
+  local scratch current_version major minor patch next_version expected_digest updated_version negative_version
+  scratch=$(mktemp -d) || return 1
+  trap 'rm -rf "$scratch"' EXIT
+  mkdir -p "$scratch/bin" "$scratch/release" "$scratch/negative" || return 1
+  cp "$MAIN_SCRIPT" "$scratch/sync-ssh-keys.sh" || return 1
+  cp "$MAIN_SCRIPT" "$scratch/negative/sync-ssh-keys.sh" || return 1
+  chmod +x "$scratch/sync-ssh-keys.sh" "$scratch/negative/sync-ssh-keys.sh" || return 1
 
-  (cd "$scratch" && ./sync-ssh-keys.sh --self-update) || {
-    rm -rf "$scratch"
-    return 1
-  }
+  current_version=$(awk -F'"' '/SCRIPT_VERSION/ {print $2; exit}' "$MAIN_SCRIPT") || return 1
+  IFS=. read -r major minor patch <<< "$current_version" || return 1
+  [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || return 1
+  next_version="${major}.${minor}.$((10#$patch + 1))"
+  awk -v version="$next_version" '
+    /^readonly SCRIPT_VERSION=/ { printf "readonly SCRIPT_VERSION=\"%s\"\n", version; next }
+    { print }
+  ' "$MAIN_SCRIPT" > "$scratch/release/sync-ssh-keys.sh" || return 1
+  chmod +x "$scratch/release/sync-ssh-keys.sh" || return 1
+  expected_digest=$(sha256sum "$scratch/release/sync-ssh-keys.sh" | awk '{print "sha256:" $1}') || return 1
 
-  local ok=0
-  [[ -x "$scratch/sync-ssh-keys.sh" ]] && bash -n "$scratch/sync-ssh-keys.sh" && ok=1
-  rm -rf "$scratch"
-  [[ $ok -eq 1 ]]
+  cat > "$scratch/release/release.json" <<EOF || return 1
+{
+  "assets": [
+    {
+      "name": "sync-ssh-keys.sh",
+      "browser_download_url": "https://release.test/sync-ssh-keys.sh",
+      "digest": "$expected_digest"
+    }
+  ]
 }
+EOF
+  cat > "$scratch/release/release-bad-digest.json" <<'EOF' || return 1
+{
+  "assets": [
+    {
+      "name": "sync-ssh-keys.sh",
+      "browser_download_url": "https://release.test/sync-ssh-keys.sh",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}
+EOF
+
+  cat > "$scratch/bin/curl" <<'MOCK_CURL' || return 1
+#!/bin/bash
+set -euo pipefail
+output_file=""
+url=""
+while (($#)); do
+  case "$1" in
+    -o) output_file="$2"; shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+case "$url" in
+  https://api.github.com/repos/locus313/ssh-key-sync/releases/latest)
+    cat "$MOCK_RELEASE_JSON"
+    ;;
+  https://release.test/sync-ssh-keys.sh)
+    [[ -n "$output_file" ]] || { echo "Mock release download requires -o" >&2; exit 2; }
+    cp "$MOCK_RELEASE_ASSET" "$output_file"
+    ;;
+  *)
+    echo "Unexpected URL in self-update test: $url" >&2
+    exit 22
+    ;;
+esac
+MOCK_CURL
+  chmod +x "$scratch/bin/curl" || return 1
+
+  (cd "$scratch" && \
+    PATH="$scratch/bin:$PATH" \
+    MOCK_RELEASE_JSON="$scratch/release/release.json" \
+    MOCK_RELEASE_ASSET="$scratch/release/sync-ssh-keys.sh" \
+    ./sync-ssh-keys.sh --self-update) || return 1
+
+  updated_version=$(awk -F'"' '/SCRIPT_VERSION/ {print $2; exit}' "$scratch/sync-ssh-keys.sh") || return 1
+  [[ -x "$scratch/sync-ssh-keys.sh" ]] || return 1
+  bash -n "$scratch/sync-ssh-keys.sh" || return 1
+  [[ "$updated_version" == "$next_version" ]] || return 1
+
+  if (cd "$scratch/negative" && \
+    PATH="$scratch/bin:$PATH" \
+    MOCK_RELEASE_JSON="$scratch/release/release-bad-digest.json" \
+    MOCK_RELEASE_ASSET="$scratch/release/sync-ssh-keys.sh" \
+    ./sync-ssh-keys.sh --self-update > "$scratch/negative.log" 2>&1); then
+    echo "Self-update unexpectedly accepted a mismatched asset digest" >&2
+    return 1
+  fi
+  grep -q "Checksum mismatch" "$scratch/negative.log" || return 1
+  negative_version=$(awk -F'"' '/SCRIPT_VERSION/ {print $2; exit}' "$scratch/negative/sync-ssh-keys.sh") || return 1
+  [[ "$negative_version" == "$current_version" ]] || return 1
+)
 
 test_error_config_syntax_valid() {
   cat >/tmp/test-errors.conf <<'EOF'
